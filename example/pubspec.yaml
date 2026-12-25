@@ -1,0 +1,26 @@
+name: local_folder_mirror_example
+description: >-
+  Minimal app demonstrating pick, sync, edit, pending retry and conflict
+  resolution with local_folder_mirror.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  local_folder_mirror:
+    path: ../
+  material_ui: ^1.14.0
+  path_provider: ^2.1.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
