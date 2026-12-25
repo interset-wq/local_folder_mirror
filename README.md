@@ -155,7 +155,10 @@ await mirror.removeFolder(folder);
   unique folder name as a fallback.
 - `startAccess` resolves the bookmark (preferring the bookmark passed from
   Dart), calls `startAccessingSecurityScopedResource()`, renews stale
-  bookmarks and returns `{path, bookmark?}`. `stopAccess` ends the scope.
+  bookmarks and returns `{path, bookmark?}`. A `false` return from
+  `startAccessingSecurityScopedResource()` does not fail the open (the folder
+  may still be readable and needs no extra scope); the scope is only recorded
+  for `stopAccess` when it returned `true`. `stopAccess` ends the scope.
   `release` removes the fallback bookmark.
 - `LocalFolderMirror` updates the persisted grant when iOS resolves a moved
   folder path or renews a bookmark.

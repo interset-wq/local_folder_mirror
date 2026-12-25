@@ -173,13 +173,11 @@ public final class LocalFolderMirrorPlugin: NSObject, FlutterPlugin, UIDocumentP
       )
 
       if !activeScopes.contains(url.path) {
+        // A `false` result means the URL is not security-scoped or no extra
+        // scope was needed. Some providers/folders are still readable in that
+        // case, so record the scope only when it starts and keep going.
         if url.startAccessingSecurityScopedResource() {
           activeScopes.insert(url.path)
-        } else {
-          // The bookmark resolved but the system refused scoped access
-          // (revoked, deleted or not downloaded from iCloud).
-          result(nil)
-          return
         }
       }
 

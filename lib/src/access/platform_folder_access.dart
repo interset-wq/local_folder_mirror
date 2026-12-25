@@ -87,7 +87,8 @@ class DesktopFolderAccess implements FolderAccess {
 /// iOS implementation using the plugin's Swift method channel.
 ///
 /// iOS folders require a security-scoped bookmark created inside
-/// `UIDocumentPickerViewController`; see `ios/Classes/LocalFolderMirrorPlugin.swift`.
+/// `UIDocumentPickerViewController`; see
+/// `ios/local_folder_mirror/Sources/local_folder_mirror/LocalFolderMirrorPlugin.swift`.
 class IosFolderAccess implements FolderAccess {
   const IosFolderAccess({MethodChannel channel = channelDefault})
       : _channel = channel;
