@@ -1,0 +1,13 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - example/build/**
+    - ios/**
+    - temp/**
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    unawaited_futures: true

@@ -1,0 +1,33 @@
+name: local_folder_mirror
+description: >-
+  Platform folder authorization and a crash-safe, incremental mirror engine
+  for Flutter apps that read and edit user-selected folders on Android, iOS
+  and desktop.
+version: 0.1.0
+repository: https://github.com/interset-wq/local_folder_mirror
+homepage: https://github.com/interset-wq/local_folder_mirror
+issue_tracker: https://github.com/interset-wq/local_folder_mirror/issues
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Android SAF picker, persisted URI permissions and document operations.
+  saf: ^2.1.2
+  # Desktop directory picker. iOS uses the plugin's own security-scoped
+  # bookmark channel instead because file_selector has no persistent grants.
+  file_selector: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: LocalFolderMirrorPlugin
