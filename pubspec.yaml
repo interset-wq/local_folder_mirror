@@ -3,7 +3,7 @@ description: >-
   Platform folder authorization and a crash-safe, incremental mirror engine
   for Flutter apps that read and edit user-selected folders on Android, iOS
   and desktop.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/interset-wq/local_folder_mirror
 homepage: https://github.com/interset-wq/local_folder_mirror
 issue_tracker: https://github.com/interset-wq/local_folder_mirror/issues

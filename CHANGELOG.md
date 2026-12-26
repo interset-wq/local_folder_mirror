@@ -5,7 +5,7 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
 ### Added
 
@@ -17,9 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   safely.
 - Content-aware conflict checks for pending write-backs and moves when the
   base snapshot carries a fingerprint.
+- Optional sync progress callback on `MirrorEngine.sync` and
+  `LocalFolderMirror.sync` (`onProgress`) with a public `SyncProgress`
+  snapshot (`SyncPhase`, completed/total counts, relative path).
 - Tests covering SHA-256 test vectors, same-size/same-mtime detection, legacy
-  manifest migration, read failures, size-cap/pruning, corrupt state and
-  pending edit safety in content mode.
+  manifest migration, read failures, size-cap/pruning, corrupt state,
+  pending edit safety in content mode, and sync progress reporting.
 
 ## 0.1.0 (2026-12-25)
 

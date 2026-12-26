@@ -131,3 +131,43 @@ enum ConflictResolution {
   /// Discard the mirrored edit and refresh the mirror from the source.
   keepSource,
 }
+
+/// Phase of a [MirrorEngine.sync] run reported via [SyncProgress].
+enum SyncPhase {
+  /// Source folder is being listed.
+  listing,
+
+  /// Mirror files are being copied or refreshed from the source.
+  copying,
+
+  /// Stale mirror files are being removed.
+  pruning,
+
+  /// Queued local edits are being retried against the source.
+  retryingPending,
+
+  /// Sync finished.
+  done,
+}
+
+/// Progress snapshot emitted during [MirrorEngine.sync].
+class SyncProgress {
+  const SyncProgress({
+    required this.phase,
+    this.completed = 0,
+    this.total,
+    this.relativePath,
+  });
+
+  /// Current sync phase.
+  final SyncPhase phase;
+
+  /// Number of items completed in the current phase, when known.
+  final int completed;
+
+  /// Total number of items in the current phase, when known.
+  final int? total;
+
+  /// Relative path of the item currently being processed, when relevant.
+  final String? relativePath;
+}

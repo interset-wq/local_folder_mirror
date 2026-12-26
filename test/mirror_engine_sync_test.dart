@@ -335,4 +335,70 @@ void main() {
     expect(readTextFile('${srcDir.path}/a.md'), 'LOCAL-EDIT');
     expect(await engine.pendingCount(), 0);
   });
+
+  test('sync reports progress phases, counts and paths', () async {
+    writeTextFile('${srcDir.path}/a.md', 'alpha');
+    writeTextFile('${srcDir.path}/sub/b.md', 'beta');
+
+    final events = <SyncProgress>[];
+    final report = await engine.sync(source, onProgress: events.add);
+
+    expect(report.copied, 2);
+    expect(events, isNotEmpty);
+    expect(events.first.phase, SyncPhase.listing);
+    expect(events.first.total, isNull);
+
+    final listingDone = events
+        .where((e) => e.phase == SyncPhase.listing && e.total != null)
+        .toList();
+    expect(listingDone, isNotEmpty);
+    expect(listingDone.last.total, 2);
+
+    final copying = events.where((e) => e.phase == SyncPhase.copying).toList();
+    expect(copying, isNotEmpty);
+    expect(copying.first.completed, 0);
+    expect(copying.first.total, 2);
+    final copiedPaths = copying
+        .where((e) => e.relativePath != null)
+        .map((e) => e.relativePath)
+        .toSet();
+    expect(copiedPaths, <String>{'a.md', 'sub/b.md'});
+    expect(copying.last.completed, 2);
+
+    expect(events.last.phase, SyncPhase.done);
+    expect(events.last.completed, 2);
+    expect(events.last.total, 2);
+  });
+
+  test('sync reports pruning and retry progress', () async {
+    writeTextFile('${srcDir.path}/a.md', 'alpha');
+    writeTextFile('${srcDir.path}/gone.md', 'gone');
+    await engine.sync(source);
+
+    final flaky = FlakyFolderSource(srcDir.path)..failWrites = true;
+    await engine.saveEdit(flaky, 'a.md', utf8.encode('LOCAL-EDIT'));
+    File('${srcDir.path}/gone.md').deleteSync();
+
+    final events = <SyncProgress>[];
+    final report = await engine.sync(flaky, onProgress: events.add);
+
+    expect(report.pruned, 1);
+    expect(report.retryFailed, 1);
+
+    final retrying =
+        events.where((e) => e.phase == SyncPhase.retryingPending).toList();
+    expect(retrying, isNotEmpty);
+    expect(retrying.first.total, 1);
+    expect(retrying.first.completed, 0);
+    expect(retrying.last.completed, 1);
+    expect(retrying.last.relativePath, 'a.md');
+
+    final pruning = events.where((e) => e.phase == SyncPhase.pruning).toList();
+    expect(pruning, isNotEmpty);
+    expect(pruning.last.relativePath, 'gone.md');
+    expect(pruning.last.completed, 1);
+    expect(pruning.last.total, 1);
+
+    expect(events.last.phase, SyncPhase.done);
+  });
 }

@@ -20,8 +20,8 @@ private storage for offline reading/editing, data safety becomes subtle:
 
 `local_folder_mirror` provides the platform authorization layer, a pure-Dart
 mirror engine, a pending write-back queue with conflict detection and retry,
-and an injectable folder-list store. The design was informed by the local
-folder service and mirror state lessons from PullRead.
+and an injectable folder-list store. The design is informed by common
+local-folder sync and offline-edit failure modes in Flutter apps.
 
 ## Features
 
@@ -44,12 +44,25 @@ folder service and mirror state lessons from PullRead.
   destination-write-then-source-delete.
 - Atomic manifest, pending and folder-store writes; corrupt JSON is
   quarantined and handled without throwing.
+- Optional sync progress callback (`SyncProgress` / `SyncPhase`) for generic
+  UI reporting.
 - Pure-Dart core fully testable with temp directories and fake sources; no
   device needed for tests.
 
 ## Installation
 
-From Git:
+```bash
+flutter pub add local_folder_mirror
+```
+
+Or in `pubspec.yaml`:
+
+```yaml
+dependencies:
+  local_folder_mirror: ^0.2.0
+```
+
+Alternatives for development:
 
 ```yaml
 dependencies:
@@ -58,8 +71,6 @@ dependencies:
       url: https://github.com/interset-wq/local_folder_mirror.git
       ref: main
 ```
-
-For local development:
 
 ```yaml
 dependencies:
@@ -178,10 +189,10 @@ await mirror.removeFolder(folder);
 > **Native verification status:** the Dart core and facade are covered by the
 > test suite, and the iOS channel contract is unit-tested on the Dart side.
 > The Swift plugin and Android `saf` integration were authored against the
-> platform APIs and PullRead's working implementation, but **native Android
-> and iOS builds/devices were not available when this package was prepared**
-> (Linux host; no Gradle/Xcode builds run). Treat device verification as a
-> required follow-up; see [Known limitations](#known-limitations).
+> platform APIs, but **native Android and iOS builds/devices were not
+> available when this package was prepared** (Linux host; no Gradle/Xcode
+> builds run). Treat device verification as a required follow-up; see
+> [Known limitations](#known-limitations).
 
 ## API overview
 
@@ -191,7 +202,7 @@ await mirror.removeFolder(folder);
 | --- | --- |
 | `pickAndAddFolder({syncOnAdd = true})` | Pick a folder, assign a unique name, persist grant, optionally sync. |
 | `listFolders()` | Load persisted grants from `FolderStore`. |
-| `sync(folder)` | Retry pending, then incremental source → mirror sync. |
+| `sync(folder, {onProgress})` | Retry pending, then incremental source → mirror sync. Optional `onProgress` receives `SyncProgress` snapshots. |
 | `saveEdit(folder, relativePath, bytes)` | Write mirror, try source write-back, queue pending on failure. |
 | `retryPending(folder, {force = false})` | Retry queued writes/moves; `force` overwrites conflicts. |
 | `resolveConflict(folder, path, resolution)` | Explicit `keepMirror` or `keepSource`. |
@@ -415,8 +426,8 @@ sync, edit, pending retry, conflict resolution and folder removal.
 
 ## Testing
 
-Tests use real temporary directories under the project's git-ignored `temp/`
-and fake sources/access implementations; no device is required.
+Tests use real temporary directories and fake source/access implementations;
+no device is required.
 
 ```bash
 flutter pub get

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:local_folder_mirror/local_folder_mirror.dart';
 
-/// Creates a temporary directory under the project's git-ignored `temp/`.
+/// Creates a temporary directory for test fixtures.
 Directory createTempDir(String label) {
   final base = Directory('temp/test_tmp');
   if (!base.existsSync()) base.createSync(recursive: true);

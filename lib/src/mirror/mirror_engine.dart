@@ -63,8 +63,16 @@ class MirrorEngine {
   ///
   /// A `null` source means access could not be opened; the mirror and state
   /// are left untouched and [SyncReport.sourceAvailable] is `false`.
-  Future<SyncReport> sync(FolderSource? source) =>
-      _lock.synchronized(() => _runSync(this, source));
+  ///
+  /// When [onProgress] is provided it receives [SyncProgress] snapshots at
+  /// sensible points during the run.
+  Future<SyncReport> sync(
+    FolderSource? source, {
+    void Function(SyncProgress progress)? onProgress,
+  }) =>
+      _lock.synchronized(
+        () => _runSync(this, source, onProgress: onProgress),
+      );
 
   // ---------------------------------------------------------------------
   // Saving edits (mirror first, then source with pending fallback)

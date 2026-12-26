@@ -111,58 +111,83 @@ Future<RetryReport> _retryPendingLocked(
   _EngineState state, {
   String? onlyPath,
   bool force = false,
+  void Function(SyncProgress progress)? onProgress,
 }) async {
   var succeeded = 0;
   var failed = 0;
   var conflicts = 0;
   final errors = <String>[];
 
-  for (final edit in state.pending.items.toList()) {
-    if (onlyPath != null && edit.relativePath != onlyPath) continue;
-    final rel = edit.relativePath;
-    if (edit.conflict && !force) {
-      conflicts++;
-      failed++;
-      continue;
-    }
-    String mirrorPath;
-    try {
-      mirrorPath = SafePath.resolveWithin(engine._root.path, rel);
-    } on Object catch (error) {
-      errors.add('unsafe_pending_path $rel: $error');
-      failed++;
-      continue;
-    }
-    if (FileSystemEntity.typeSync(mirrorPath, followLinks: false) !=
-        FileSystemEntityType.file) {
-      // No mirror content left to write back; drop the stale queue entry.
-      state.pending.remove(rel);
-      state.manifest.remove(rel);
-      continue;
-    }
-    Uint8List bytes;
-    try {
-      bytes = await File(mirrorPath).readAsBytes();
-    } on Object catch (error) {
-      errors.add('mirror_read_failed $rel: $error');
-      failed++;
-      continue;
-    }
+  final items = state.pending.items
+      .where((edit) => onlyPath == null || edit.relativePath == onlyPath)
+      .toList();
+  final total = items.length;
+  var completed = 0;
+  onProgress?.call(
+    SyncProgress(
+      phase: SyncPhase.retryingPending,
+      completed: completed,
+      total: total,
+    ),
+  );
 
-    final outcome = edit.moveFrom != null
-        ? await _retryMoveLocked(engine, source, state, edit, bytes,
-            force: force)
-        : await _retryWriteLocked(engine, source, state, edit, bytes,
-            force: force);
-    switch (outcome.kind) {
-      case _OutcomeKind.succeeded:
-        succeeded++;
-      case _OutcomeKind.conflict:
+  for (final edit in items) {
+    final rel = edit.relativePath;
+    try {
+      if (edit.conflict && !force) {
         conflicts++;
         failed++;
-      case _OutcomeKind.failed:
+        continue;
+      }
+      String mirrorPath;
+      try {
+        mirrorPath = SafePath.resolveWithin(engine._root.path, rel);
+      } on Object catch (error) {
+        errors.add('unsafe_pending_path $rel: $error');
         failed++;
-        if (outcome.error != null) errors.add(outcome.error!);
+        continue;
+      }
+      if (FileSystemEntity.typeSync(mirrorPath, followLinks: false) !=
+          FileSystemEntityType.file) {
+        // No mirror content left to write back; drop the stale queue entry.
+        state.pending.remove(rel);
+        state.manifest.remove(rel);
+        continue;
+      }
+      Uint8List bytes;
+      try {
+        bytes = await File(mirrorPath).readAsBytes();
+      } on Object catch (error) {
+        errors.add('mirror_read_failed $rel: $error');
+        failed++;
+        continue;
+      }
+
+      final outcome = edit.moveFrom != null
+          ? await _retryMoveLocked(engine, source, state, edit, bytes,
+              force: force)
+          : await _retryWriteLocked(engine, source, state, edit, bytes,
+              force: force);
+      switch (outcome.kind) {
+        case _OutcomeKind.succeeded:
+          succeeded++;
+        case _OutcomeKind.conflict:
+          conflicts++;
+          failed++;
+        case _OutcomeKind.failed:
+          failed++;
+          if (outcome.error != null) errors.add(outcome.error!);
+      }
+    } finally {
+      completed++;
+      onProgress?.call(
+        SyncProgress(
+          phase: SyncPhase.retryingPending,
+          completed: completed,
+          total: total,
+          relativePath: rel,
+        ),
+      );
     }
   }
   return RetryReport(

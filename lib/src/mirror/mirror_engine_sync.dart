@@ -1,8 +1,15 @@
 part of 'mirror_engine.dart';
 
-Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
+Future<SyncReport> _runSync(
+  MirrorEngine engine,
+  FolderSource? source, {
+  void Function(SyncProgress progress)? onProgress,
+}) async {
+  void report(SyncProgress progress) => onProgress?.call(progress);
+
   if (source == null) {
     final state = await engine._store.load();
+    report(const SyncProgress(phase: SyncPhase.done));
     return SyncReport(
       sourceAvailable: false,
       manifestStateCorrupt: state.manifestCorrupt,
@@ -12,6 +19,7 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
   try {
     await _ensureRoot(engine);
   } on Object catch (error) {
+    report(const SyncProgress(phase: SyncPhase.done));
     return SyncReport(
       sourceAvailable: false,
       errors: <String>['mirror_root_unavailable: $error'],
@@ -25,16 +33,23 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
   //    already up to date.
   var retry = const RetryReport();
   if (hadPending) {
-    retry = await _retryPendingLocked(engine, source, state);
+    retry = await _retryPendingLocked(
+      engine,
+      source,
+      state,
+      onProgress: onProgress,
+    );
   }
 
   // 2. List the source. If the whole folder is unavailable, keep the old
   //    mirror intact rather than pruning everything.
+  report(const SyncProgress(phase: SyncPhase.listing));
   List<SourceFile> files;
   try {
     files = await source.list();
   } on SourceUnavailableException catch (error) {
     if (hadPending) await _saveState(engine, state);
+    report(const SyncProgress(phase: SyncPhase.done));
     return SyncReport(
       sourceAvailable: false,
       retried: retry.succeeded,
@@ -46,6 +61,7 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
     );
   } on Object catch (error) {
     if (hadPending) await _saveState(engine, state);
+    report(const SyncProgress(phase: SyncPhase.done));
     return SyncReport(
       sourceAvailable: false,
       retried: retry.succeeded,
@@ -68,6 +84,23 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
   final sorted = List<SourceFile>.of(files)
     ..sort((a, b) => a.relativePath.compareTo(b.relativePath));
 
+  report(
+    SyncProgress(
+      phase: SyncPhase.listing,
+      completed: 0,
+      total: sorted.length,
+    ),
+  );
+
+  report(
+    SyncProgress(
+      phase: SyncPhase.copying,
+      completed: 0,
+      total: sorted.length,
+    ),
+  );
+
+  var copiedProgress = 0;
   for (final file in sorted) {
     final rel = SafePath.tryNormalizeRelative(file.relativePath);
     if (rel == null || rel != file.relativePath) {
@@ -172,6 +205,15 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
         contentHash: fingerprint,
       );
       copied++;
+      copiedProgress++;
+      report(
+        SyncProgress(
+          phase: SyncPhase.copying,
+          completed: copiedProgress,
+          total: sorted.length,
+          relativePath: rel,
+        ),
+      );
       continue;
     }
 
@@ -199,11 +241,20 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
       contentHash: contentMode ? sha256Hex(bytes) : null,
     );
     copied++;
+    copiedProgress++;
+    report(
+      SyncProgress(
+        phase: SyncPhase.copying,
+        completed: copiedProgress,
+        total: sorted.length,
+        relativePath: rel,
+      ),
+    );
   }
 
   // 3. Remove mirror files whose source disappeared, except pending files.
   if (!safeMode) {
-    pruned = await _pruneLocked(engine, state, seen, errors);
+    pruned = await _pruneLocked(engine, state, seen, errors, onProgress);
   } else {
     errors.add('pending_state_corrupt: existing mirror files preserved');
   }
@@ -217,6 +268,14 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
   }
 
   await _saveState(engine, state);
+
+  report(
+    SyncProgress(
+      phase: SyncPhase.done,
+      completed: copied + pruned,
+      total: sorted.length,
+    ),
+  );
 
   return SyncReport(
     sourceAvailable: true,
@@ -237,19 +296,42 @@ Future<int> _pruneLocked(
   MirrorEngine engine,
   _EngineState state,
   Set<String> seen,
-  List<String> errors,
-) async {
+  List<String> errors, [
+  void Function(SyncProgress progress)? onProgress,
+]) async {
   var pruned = 0;
-  for (final rel in state.manifest.stalePaths(seen)) {
+  final stale = state.manifest.stalePaths(seen);
+  final toPrune = <String>[];
+  for (final rel in stale) {
     if (state.pending.contains(rel) || state.pending.hasMoveFrom(rel)) {
       continue;
     }
+    toPrune.add(rel);
+  }
+  if (toPrune.isNotEmpty) {
+    onProgress?.call(
+      SyncProgress(
+        phase: SyncPhase.pruning,
+        completed: 0,
+        total: toPrune.length,
+      ),
+    );
+  }
+  for (final rel in toPrune) {
     try {
       final path = SafePath.resolveWithin(engine._root.path, rel);
       final type = FileSystemEntity.typeSync(path, followLinks: false);
       if (type == FileSystemEntityType.file) {
         await File(path).delete();
         pruned++;
+        onProgress?.call(
+          SyncProgress(
+            phase: SyncPhase.pruning,
+            completed: pruned,
+            total: toPrune.length,
+            relativePath: rel,
+          ),
+        );
       }
     } on Object catch (error) {
       errors.add('prune_failed $rel: $error');

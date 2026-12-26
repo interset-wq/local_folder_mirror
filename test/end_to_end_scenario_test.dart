@@ -6,8 +6,8 @@ import 'package:local_folder_mirror/local_folder_mirror.dart';
 
 import 'test_helpers.dart';
 
-/// End-to-end reproduction of the PullRead local-folder pain point using the
-/// facade, a real temporary source tree and a flaky source wrapper.
+/// End-to-end scenario using the facade, a real temporary source tree and a
+/// flaky source wrapper: offline edit, stale sync, conflict, resolve, rename.
 void main() {
   late Directory temp;
   late Directory sourceDir;
@@ -17,7 +17,7 @@ void main() {
   late LocalFolderGrant folder;
 
   setUp(() async {
-    temp = createTempDir('pullread_scenario');
+    temp = createTempDir('end_to_end_scenario');
     sourceDir = Directory('${temp.path}/vault')..createSync();
     writeTextFile('${sourceDir.path}/notes/a.md', 'original');
     writeTextFile('${sourceDir.path}/other.md', 'other');

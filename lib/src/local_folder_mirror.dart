@@ -88,8 +88,17 @@ class LocalFolderMirror {
   }
 
   /// Incrementally syncs [folder]'s source into its mirror.
-  Future<SyncReport> sync(LocalFolderGrant folder) {
-    return _run(folder, (source) => _engineFor(folder).sync(source));
+  ///
+  /// When [onProgress] is provided it receives [SyncProgress] snapshots at
+  /// sensible points during the run.
+  Future<SyncReport> sync(
+    LocalFolderGrant folder, {
+    void Function(SyncProgress progress)? onProgress,
+  }) {
+    return _run(
+      folder,
+      (source) => _engineFor(folder).sync(source, onProgress: onProgress),
+    );
   }
 
   /// Saves an edit to the mirror and attempts to write it back to the source.
