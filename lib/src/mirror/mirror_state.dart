@@ -2,24 +2,39 @@ import 'dart:convert';
 
 import 'safe_path.dart';
 
+final RegExp _sha256Pattern = RegExp(r'^[0-9a-fA-F]{64}$');
+
 /// Source-side snapshot of a file: byte size and modification time in
-/// milliseconds since epoch.
+/// milliseconds since epoch, plus an optional SHA-256 content fingerprint.
 ///
-/// Comparison is intentionally metadata-only. Reading source bytes just to
-/// detect changes would turn an incremental sync into a full read on SAF and
-/// slow storage. A change within the same millisecond that keeps the exact
-/// same size can be missed; callers can force a full refresh by clearing the
-/// manifest if they need stronger guarantees.
+/// Metadata comparison is the default because reading source bytes just to
+/// detect changes turns an incremental sync into a full read on SAF and slow
+/// storage. When the engine is configured with
+/// `ChangeDetectionMode.content`, snapshots also carry [contentHash] so edits
+/// that preserve size and mtime can still be detected.
 class MirrorStamp {
-  const MirrorStamp(this.size, this.mtimeMs);
+  const MirrorStamp(this.size, this.mtimeMs, {this.contentHash});
 
   final int size;
   final int mtimeMs;
 
+  /// Lowercase hexadecimal SHA-256 of the source bytes, when recorded.
+  ///
+  /// `null` for metadata-only snapshots and for manifests written by older
+  /// versions. Callers must treat a missing hash as unknown, not as a match.
+  final String? contentHash;
+
   bool matches(int size, int mtimeMs) =>
       this.size == size && this.mtimeMs == mtimeMs;
 
-  Map<String, Object> toJson() => <String, Object>{'s': size, 'm': mtimeMs};
+  MirrorStamp withContentHash(String? hash) =>
+      MirrorStamp(size, mtimeMs, contentHash: hash);
+
+  Map<String, Object> toJson() => <String, Object>{
+        's': size,
+        'm': mtimeMs,
+        if (contentHash != null) 'h': contentHash!,
+      };
 
   static MirrorStamp? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -28,18 +43,29 @@ class MirrorStamp {
     if (size is! num || mtime is! num) return null;
     final sizeInt = size.toInt();
     if (sizeInt < 0) return null;
-    return MirrorStamp(sizeInt, mtime.toInt());
+    final rawHash = raw['h'];
+    String? hash;
+    if (rawHash != null) {
+      if (rawHash is! String || !_sha256Pattern.hasMatch(rawHash)) return null;
+      hash = rawHash.toLowerCase();
+    }
+    return MirrorStamp(sizeInt, mtime.toInt(), contentHash: hash);
   }
 
   @override
   bool operator ==(Object other) =>
-      other is MirrorStamp && other.size == size && other.mtimeMs == mtimeMs;
+      other is MirrorStamp &&
+      other.size == size &&
+      other.mtimeMs == mtimeMs &&
+      other.contentHash == contentHash;
 
   @override
-  int get hashCode => Object.hash(size, mtimeMs);
+  int get hashCode => Object.hash(size, mtimeMs, contentHash);
 
   @override
-  String toString() => 'MirrorStamp($size, $mtimeMs)';
+  String toString() => contentHash == null
+      ? 'MirrorStamp($size, $mtimeMs)'
+      : 'MirrorStamp($size, $mtimeMs, sha256: $contentHash)';
 }
 
 /// Manifest mapping normalized relative paths to their source snapshots.
@@ -96,8 +122,13 @@ class MirrorManifest {
     return stamp == null || !stamp.matches(size, mtimeMs);
   }
 
-  void record(String relativePath, int size, int mtimeMs) {
-    _files[relativePath] = MirrorStamp(size, mtimeMs);
+  void record(
+    String relativePath,
+    int size,
+    int mtimeMs, {
+    String? contentHash,
+  }) {
+    _files[relativePath] = MirrorStamp(size, mtimeMs, contentHash: contentHash);
   }
 
   void recordStamp(String relativePath, MirrorStamp stamp) {

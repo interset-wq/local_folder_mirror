@@ -126,12 +126,52 @@ Future<bool?> _bytesEqual(
   List<int> expected,
 ) async {
   try {
-    final bytes = await source.readBytes(rel);
-    if (bytes.length != expected.length) return false;
-    for (var i = 0; i < bytes.length; i++) {
-      if (bytes[i] != expected[i]) return false;
-    }
-    return true;
+    return _sameBytes(await source.readBytes(rel), expected);
+  } on Object {
+    return null;
+  }
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Whether the existing mirror file at [rel] has exactly [expected] bytes.
+/// Returns `null` when the mirror file cannot be read.
+Future<bool?> _mirrorBytesEqual(
+  MirrorEngine engine,
+  String rel,
+  List<int> expected,
+) async {
+  try {
+    final path = SafePath.resolveWithin(engine._root.path, rel);
+    return _sameBytes(await File(path).readAsBytes(), expected);
+  } on Object {
+    return null;
+  }
+}
+
+/// SHA-256 fingerprint when content change detection is enabled, otherwise
+/// `null` so metadata-only mode never pays to hash file bytes.
+String? _fingerprintFor(MirrorEngine engine, List<int> bytes) =>
+    engine._config.changeDetection == ChangeDetectionMode.content
+        ? sha256Hex(bytes)
+        : null;
+
+MirrorStamp? _stampWithFingerprint(MirrorStamp? stamp, String? fingerprint) {
+  if (stamp == null) return null;
+  if (fingerprint == null) return stamp;
+  return stamp.withContentHash(fingerprint);
+}
+
+Future<String?> _mirrorFingerprint(MirrorEngine engine, String rel) async {
+  try {
+    final path = SafePath.resolveWithin(engine._root.path, rel);
+    return sha256Hex(await File(path).readAsBytes());
   } on Object {
     return null;
   }

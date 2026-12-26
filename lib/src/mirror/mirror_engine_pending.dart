@@ -198,7 +198,7 @@ Future<_RetryOutcome> _retryWriteLocked(
       if (srcStamp != null) {
         final same = await _bytesEqual(source, rel, bytes);
         if (same == true) {
-          _clearPendingAfterSuccess(engine, state, rel, srcStamp);
+          _clearPendingAfterSuccess(engine, state, rel, srcStamp, bytes);
           return const _RetryOutcome.succeeded();
         }
         if (same == false) {
@@ -207,17 +207,35 @@ Future<_RetryOutcome> _retryWriteLocked(
         }
         return _RetryOutcome.failed('source_read_failed $rel');
       }
-    } else if (srcStamp != null && !srcStamp.matches(base.size, base.mtimeMs)) {
-      final same = await _bytesEqual(source, rel, bytes);
-      if (same == true) {
-        _clearPendingAfterSuccess(engine, state, rel, srcStamp);
-        return const _RetryOutcome.succeeded();
+    } else if (srcStamp != null) {
+      var changed = !srcStamp.matches(base.size, base.mtimeMs);
+      Uint8List? sourceBytes;
+      if (!changed &&
+          engine._config.changeDetection == ChangeDetectionMode.content &&
+          base.contentHash != null) {
+        // Metadata still matches the saved base; verify the bytes so an
+        // external same-size/same-mtime edit is not silently overwritten.
+        try {
+          sourceBytes = await source.readBytes(rel);
+        } on Object catch (error) {
+          return _RetryOutcome.failed('source_read_failed $rel: $error');
+        }
+        changed = sha256Hex(sourceBytes) != base.contentHash;
       }
-      if (same == false) {
-        state.pending.markConflict(rel);
-        return const _RetryOutcome.conflict();
+      if (changed) {
+        final same = sourceBytes != null
+            ? _sameBytes(sourceBytes, bytes)
+            : await _bytesEqual(source, rel, bytes);
+        if (same == true) {
+          _clearPendingAfterSuccess(engine, state, rel, srcStamp, bytes);
+          return const _RetryOutcome.succeeded();
+        }
+        if (same == false) {
+          state.pending.markConflict(rel);
+          return const _RetryOutcome.conflict();
+        }
+        return _RetryOutcome.failed('source_read_failed $rel');
       }
-      return _RetryOutcome.failed('source_read_failed $rel');
     }
     // srcStamp == null with a non-null base means the file was deleted
     // outside the app. Writing the mirror content back restores it instead
@@ -227,7 +245,7 @@ Future<_RetryOutcome> _retryWriteLocked(
   final written = await _safeWriteBytes(source, rel, bytes, overwrite: true);
   if (!written) return _RetryOutcome.failed('write_back_failed $rel');
   final newStamp = await _safeStamp(source, rel);
-  _clearPendingAfterSuccess(engine, state, rel, newStamp);
+  _clearPendingAfterSuccess(engine, state, rel, newStamp, bytes);
   return const _RetryOutcome.succeeded();
 }
 
@@ -236,10 +254,12 @@ void _clearPendingAfterSuccess(
   _EngineState state,
   String rel,
   MirrorStamp? stamp,
+  List<int> bytes,
 ) {
   state.pending.remove(rel);
   state.manifest.remove(rel);
-  if (stamp != null) state.manifest.recordStamp(rel, stamp);
+  final withHash = _stampWithFingerprint(stamp, _fingerprintFor(engine, bytes));
+  if (withHash != null) state.manifest.recordStamp(rel, withHash);
 }
 
 Future<_RetryOutcome> _retryMoveLocked(
@@ -272,15 +292,31 @@ Future<_RetryOutcome> _retryMoveLocked(
           state.pending.markConflict(rel);
           return const _RetryOutcome.conflict();
         }
-      } else if (!srcFrom.matches(base.size, base.mtimeMs)) {
-        final same = await _bytesEqual(source, from, bytes);
-        if (same == true) {
-          // Source already holds the mirrored bytes; still finish cleanup.
-        } else if (same == false) {
-          state.pending.markConflict(rel);
-          return const _RetryOutcome.conflict();
-        } else {
-          return _RetryOutcome.failed('source_read_failed $from');
+      } else {
+        var changed = !srcFrom.matches(base.size, base.mtimeMs);
+        Uint8List? fromBytes;
+        if (!changed &&
+            engine._config.changeDetection == ChangeDetectionMode.content &&
+            base.contentHash != null) {
+          try {
+            fromBytes = await source.readBytes(from);
+          } on Object catch (error) {
+            return _RetryOutcome.failed('source_read_failed $from: $error');
+          }
+          changed = sha256Hex(fromBytes) != base.contentHash;
+        }
+        if (changed) {
+          final same = fromBytes != null
+              ? _sameBytes(fromBytes, bytes)
+              : await _bytesEqual(source, from, bytes);
+          if (same == true) {
+            // Source already holds the mirrored bytes; still finish cleanup.
+          } else if (same == false) {
+            state.pending.markConflict(rel);
+            return const _RetryOutcome.conflict();
+          } else {
+            return _RetryOutcome.failed('source_read_failed $from');
+          }
         }
       }
     }
@@ -311,11 +347,18 @@ Future<_RetryOutcome> _retryMoveLocked(
   state.pending.remove(rel);
   state.manifest.remove(from);
   state.manifest.remove(rel);
+  final fingerprint = _fingerprintFor(engine, bytes);
   final newStamp = await _safeStamp(source, rel);
   if (newStamp != null) {
-    state.manifest.recordStamp(rel, newStamp);
+    state.manifest.recordStamp(
+      rel,
+      _stampWithFingerprint(newStamp, fingerprint)!,
+    );
   } else if (destStamp != null) {
-    state.manifest.recordStamp(rel, destStamp);
+    state.manifest.recordStamp(
+      rel,
+      _stampWithFingerprint(destStamp, fingerprint)!,
+    );
   }
   return const _RetryOutcome.succeeded();
 }
@@ -381,7 +424,13 @@ Future<ResolveResult> _runResolveConflict(
           try {
             final bytes = await source.readBytes(from);
             await _writeMirrorBytes(engine, from, bytes);
-            state.manifest.recordStamp(from, fromStamp);
+            state.manifest.recordStamp(
+              from,
+              _stampWithFingerprint(
+                fromStamp,
+                _fingerprintFor(engine, bytes),
+              )!,
+            );
           } on Object {
             // Next sync refreshes from the source.
           }
@@ -408,7 +457,10 @@ Future<ResolveResult> _runResolveConflict(
         } on Object catch (error) {
           return ResolveResult(ok: false, error: 'mirror_write_failed: $error');
         }
-        state.manifest.recordStamp(rel, stamp);
+        state.manifest.recordStamp(
+          rel,
+          _stampWithFingerprint(stamp, _fingerprintFor(engine, bytes))!,
+        );
       } else {
         try {
           await _deleteMirrorFile(engine, rel);

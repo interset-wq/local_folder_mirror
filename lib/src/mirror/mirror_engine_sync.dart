@@ -104,15 +104,74 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
       continue;
     }
 
-    if (mirrorExists &&
-        !state.manifest.needsCopy(rel, file.size, file.mtimeMs)) {
-      unchanged++;
-      continue;
-    }
     // While the pending queue was corrupt we cannot know which mirror files
     // contain un-written edits, so existing mirror files win.
     if (safeMode && mirrorExists) {
       unchanged++;
+      continue;
+    }
+
+    final contentMode =
+        engine._config.changeDetection == ChangeDetectionMode.content;
+    final existingStamp = state.manifest.stampOf(rel);
+    final metadataMatches = mirrorExists &&
+        existingStamp != null &&
+        existingStamp.matches(file.size, file.mtimeMs);
+
+    if (metadataMatches) {
+      if (!contentMode) {
+        unchanged++;
+        continue;
+      }
+      // Content mode: metadata matches, so read the source and verify the
+      // fingerprint before deciding the file is unchanged.
+      Uint8List bytes;
+      try {
+        bytes = await source.readBytes(rel);
+      } on Object catch (error) {
+        errors.add('source_read_failed $rel: $error');
+        continue;
+      }
+      if (bytes.length > engine._config.maxFileSizeBytes) {
+        skippedBySize++;
+        continue;
+      }
+      final fingerprint = sha256Hex(bytes);
+      if (existingStamp.contentHash != null) {
+        if (existingStamp.contentHash == fingerprint) {
+          unchanged++;
+          continue;
+        }
+      } else {
+        // Manifest written before fingerprints were recorded (or entry
+        // created through metadata-only paths). Compare the mirror copy so
+        // an unchanged legacy file is not rewritten on the first content
+        // sync, while a stale same-metadata mirror is still repaired.
+        final mirrorSame = await _mirrorBytesEqual(engine, rel, bytes);
+        if (mirrorSame == true) {
+          state.manifest.record(
+            rel,
+            bytes.length,
+            file.mtimeMs,
+            contentHash: fingerprint,
+          );
+          unchanged++;
+          continue;
+        }
+      }
+      try {
+        await _writeMirrorBytes(engine, rel, bytes);
+      } on Object catch (error) {
+        errors.add('mirror_write_failed $rel: $error');
+        continue;
+      }
+      state.manifest.record(
+        rel,
+        bytes.length,
+        file.mtimeMs,
+        contentHash: fingerprint,
+      );
+      copied++;
       continue;
     }
 
@@ -133,7 +192,12 @@ Future<SyncReport> _runSync(MirrorEngine engine, FolderSource? source) async {
       errors.add('mirror_write_failed $rel: $error');
       continue;
     }
-    state.manifest.record(rel, bytes.length, file.mtimeMs);
+    state.manifest.record(
+      rel,
+      bytes.length,
+      file.mtimeMs,
+      contentHash: contentMode ? sha256Hex(bytes) : null,
+    );
     copied++;
   }
 

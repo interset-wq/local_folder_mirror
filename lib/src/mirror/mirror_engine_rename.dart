@@ -135,8 +135,17 @@ Future<MoveResult> _runRename(
     }
     if (renamed) {
       final fetchedStamp = await _safeStamp(source, to);
+      final stamp = fetchedStamp ?? sourceFromStamp;
+      String? fingerprint = oldStamp?.contentHash;
+      if (fingerprint == null &&
+          engine._config.changeDetection == ChangeDetectionMode.content) {
+        fingerprint = await _mirrorFingerprint(engine, to);
+      }
       state.manifest.remove(to);
-      state.manifest.recordStamp(to, fetchedStamp ?? sourceFromStamp);
+      state.manifest.recordStamp(
+        to,
+        _stampWithFingerprint(stamp, fingerprint)!,
+      );
       await _saveState(engine, state);
       return const MoveResult(mirrorOk: true, sourceOk: true, pending: false);
     }

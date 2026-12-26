@@ -5,6 +5,22 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- Opt-in content-based change detection via
+  `MirrorConfig.changeDetection: ChangeDetectionMode.content`. Manifests can
+  store optional SHA-256 fingerprints (`h`) so source edits that preserve both
+  file size and mtime are detected and recopied. Metadata-only detection
+  remains the default and manifests without fingerprints load and migrate
+  safely.
+- Content-aware conflict checks for pending write-backs and moves when the
+  base snapshot carries a fingerprint.
+- Tests covering SHA-256 test vectors, same-size/same-mtime detection, legacy
+  manifest migration, read failures, size-cap/pruning, corrupt state and
+  pending edit safety in content mode.
+
 ## 0.1.0 (2026-12-25)
 
 ### Added

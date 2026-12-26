@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../access/folder_source.dart';
 import 'async_lock.dart';
 import 'atomic_file.dart';
+import 'content_hash.dart';
 import 'mirror_config.dart';
 import 'mirror_reports.dart';
 import 'mirror_state.dart';

@@ -30,6 +30,10 @@ folder service and mirror state lessons from PullRead.
 - `FolderAccess` API: `pickFolder`, `open` (start access), `close`/stop,
   `release`.
 - Incremental `MirrorEngine` driven by a `(size, mtimeMs)` manifest.
+- Opt-in content-based change detection (`ChangeDetectionMode.content`) that
+  stores SHA-256 fingerprints in the manifest to catch same-size, same-mtime
+  edits. The default `ChangeDetectionMode.metadata` preserves metadata-only
+  performance.
 - Max file size cap, hidden-file/path filters, safe path normalization,
   traversal rejection and symlink refusal on every component.
 - Stale mirror pruning when files disappear from the source, while pending
@@ -222,6 +226,7 @@ final engine = MirrorEngine(
     maxFileSizeBytes: 32 * 1024 * 1024,
     includeHidden: false,
     pathFilter: null,
+    changeDetection: ChangeDetectionMode.content, // optional, default metadata
   ),
 );
 final report = await engine.sync(PathFolderSource('/path/to/source'));
@@ -240,6 +245,12 @@ All operations on one engine are serialized.
 - `pathFilter`: optional predicate on normalized relative paths.
 - `manifestFileName` / `pendingFileName`: state file names inside the mirror
   root (reserved, can never be used as mirrored paths).
+- `changeDetection` (default `ChangeDetectionMode.metadata`): set to
+  `ChangeDetectionMode.content` to store and compare SHA-256 fingerprints. In
+  content mode, files whose size and mtime match the manifest are read from
+  the source and hashed, so edits that preserve both metadata fields are still
+  detected. This sacrifices the "unchanged files are not read" optimization;
+  files skipped by `maxFileSizeBytes` are never read or fingerprinted.
 
 ### `FolderSource`
 
@@ -280,10 +291,15 @@ with `.corrupt` quarantine fallback). To use another backend such as
 Inside each mirror directory:
 
 - mirrored files at their normalized relative paths;
-- `.lfm_manifest.json`: `{version, files: {path: {s: size, m: mtimeMs}}}`;
+- `.lfm_manifest.json`: `{version, files: {path: {s: size, m: mtimeMs, h?: sha256}}}`;
 - `.lfm_pending.json`: `{version, files: [{p, b?, c?, f?}]}` where `p` is the
-  current relative path, `b` the base source snapshot, `c` the conflict flag
-  and `f` the old path for a pending move.
+  current relative path, `b` the base source snapshot (`{s, m, h?}`), `c` the
+  conflict flag and `f` the old path for a pending move.
+
+`h` is an optional lowercase hex SHA-256 of the source bytes, recorded only in
+content mode. Manifests and pending queues written by metadata-only versions
+(without `h`) load normally; malformed hashes cause that entry to be dropped
+safely and recopied on the next sync rather than corrupting state.
 
 Writes to manifests, pending queues, folder lists and mirrored files go
 through a sibling temporary file plus atomic rename (`AtomicFile`).
@@ -294,15 +310,23 @@ through a sibling temporary file plus atomic rename (`AtomicFile`).
 2. List source files; skip reserved names, filtered/hidden files and files
    over the size cap.
 3. Skip copying a file whose source `(size, mtimeMs)` matches the manifest
-   while the mirror file exists.
-4. Copy changed/new files atomically and update the manifest.
+   while the mirror file exists. In `ChangeDetectionMode.content`, read and
+   hash the source instead: unchanged hashes are skipped, while different
+   hashes are recopied and refresh the manifest. On the first content sync
+   with a legacy manifest that lacks hashes, the engine compares the existing
+   mirror bytes before rewriting, then records the fingerprint.
+4. Copy changed/new files atomically and update the manifest (including the
+   SHA-256 fingerprint in content mode).
 5. Remove mirror files that were in the manifest but are absent from the
    source scan, unless they are pending (or are the old path of a pending
    move).
 6. Remove empty mirror directories.
 
 If the source folder itself is unreadable (`SourceUnavailableException` or
-`open` returning `null`), the mirror and manifest are left untouched.
+`open` returning `null`), the mirror and manifest are left untouched. If an
+individual source read or mirror write fails, that file's mirror and manifest
+entry are left unchanged, the error is reported in `SyncReport.errors`, and
+other files continue syncing.
 
 ### Pending edits and conflicts
 
@@ -316,7 +340,10 @@ If the source folder itself is unreadable (`SourceUnavailableException` or
 
 Conflict rules on retry:
 
-- `base != null` and current source stamp equals `base`: write back.
+- `base != null` and current source stamp equals `base`: write back. In
+  content mode, if `base` carries a fingerprint, the source bytes are also
+  hashed; a same-size/same-mtime external edit is then handled like any other
+  conflict instead of being overwritten.
 - `base != null` and source file was deleted: restore it from the mirror
   (never discard a user's pending edit).
 - Source stamp differs from `base` (or `base == null` and a source file now
@@ -413,11 +440,14 @@ iOS method-channel contract is also tested from Dart with a mock channel.
   the Swift plugin and Android SAF integration still need an Android/iOS build
   and on-device smoke test (picker, persisted permission across launch,
   write-back, revoke/move behavior) before release use.
-- **Metadata-based change detection.** Same-size edits within the same
-  millisecond can be missed by incremental sync. Call
-  `saveEdit`/`resolveConflict` for edits made through the app; if you need
-  stronger detection for external edits, clear the manifest to force a full
-  recopy.
+- **Change detection trade-off.** The default
+  `ChangeDetectionMode.metadata` does not read unchanged files, so same-size
+  edits within the same millisecond (or timestamp granularity of the source
+  provider) can be missed. `ChangeDetectionMode.content` catches these by
+  verifying SHA-256 fingerprints, but reads every mirrored source file whose
+  metadata matches on each sync, which is slower on SAF or large folders.
+  Files skipped by `maxFileSizeBytes` are not fingerprinted. Legacy manifests
+  without hashes are migrated safely on the first content sync.
 - **Coarse conflict resolution.** Conflicts are whole-file
   `keepMirror`/`keepSource`; there is no three-way merge or diff UI.
 - **Corrupt pending recovery is best-effort** as described above; the queue
