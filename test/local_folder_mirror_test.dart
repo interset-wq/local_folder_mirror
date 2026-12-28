@@ -242,4 +242,36 @@ void main() {
     // No platform calls are made by listFolders, so this works in tests.
     expect(await mirror.listFolders(), isEmpty);
   });
+
+  test('mirrorDirectoryName preserves a host-specific flat layout', () async {
+    writeTextFile('${srcOne.path}/a.md', 'one');
+    final mirror = LocalFolderMirror(
+      mirrorRoot: '${docs.path}/existing-root',
+      folderStore: store,
+      access: access,
+      mirrorDirectoryName: (name) => name,
+    );
+    access.nextPick = LocalFolderGrant(uri: srcOne.path, name: 'My Notes');
+    final folder = (await mirror.pickAndAddFolder())!;
+    expect(
+      mirror.mirrorDirectoryFor(folder).path,
+      '${docs.path}/existing-root/My Notes',
+    );
+    expect(
+      readTextFile('${docs.path}/existing-root/My Notes/a.md'),
+      'one',
+    );
+
+    // Unsafe custom directory names fall back to default sanitization.
+    final unsafe = LocalFolderMirror(
+      mirrorRoot: '${docs.path}/existing-root',
+      folderStore: store,
+      access: access,
+      mirrorDirectoryName: (_) => '../escape',
+    );
+    expect(
+      unsafe.mirrorDirectoryFor(folder).path,
+      '${docs.path}/existing-root/My Notes',
+    );
+  });
 }

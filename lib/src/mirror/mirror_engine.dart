@@ -66,12 +66,23 @@ class MirrorEngine {
   ///
   /// When [onProgress] is provided it receives [SyncProgress] snapshots at
   /// sensible points during the run.
+  ///
+  /// When [retryPending] is false, queued pending edits are left untouched
+  /// instead of being retried before the source scan. Pending paths are still
+  /// protected from being overwritten by stale source content. Callers that
+  /// separate retry from sync (or expose a raw sync in tests) can pass false.
   Future<SyncReport> sync(
     FolderSource? source, {
+    bool retryPending = true,
     void Function(SyncProgress progress)? onProgress,
   }) =>
       _lock.synchronized(
-        () => _runSync(this, source, onProgress: onProgress),
+        () => _runSync(
+          this,
+          source,
+          retryPending: retryPending,
+          onProgress: onProgress,
+        ),
       );
 
   // ---------------------------------------------------------------------
@@ -129,12 +140,22 @@ class MirrorEngine {
   /// impossible (source offline, provider refuses, target collides) or the
   /// file already has a pending edit, the mirror rename is kept and a pending
   /// entry with [PendingEdit.moveFrom] records the source move for retry.
+  ///
+  /// With [rollbackOnSourceFailure] true, the source and mirror stay in sync
+  /// atomically from the caller's perspective: pending edits are written to
+  /// the destination immediately, and any source failure rolls the mirror
+  /// rename back and returns an unsuccessful [MoveResult] without queueing a
+  /// pending move. This suits in-place rename UI where a failed source rename
+  /// should leave both sides at the old path.
   Future<MoveResult> rename(
     FolderSource? source,
     String fromRelativePath,
-    String toRelativePath,
-  ) =>
+    String toRelativePath, {
+    bool rollbackOnSourceFailure = false,
+  }) =>
       _lock.synchronized(
-        () => _runRename(this, source, fromRelativePath, toRelativePath),
+        () => rollbackOnSourceFailure
+            ? _runRenameStrict(this, source, fromRelativePath, toRelativePath)
+            : _runRename(this, source, fromRelativePath, toRelativePath),
       );
 }

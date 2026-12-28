@@ -281,4 +281,140 @@ void main() {
       isTrue,
     );
   });
+
+  group('strict rename rollback', () {
+    test('failed source rename rolls the mirror rename back', () async {
+      writeTextFile('${srcDir.path}/a.md', 'A');
+      await engine.sync(source);
+      source.failRenames = true;
+
+      final result = await engine.rename(
+        source,
+        'a.md',
+        'b.md',
+        rollbackOnSourceFailure: true,
+      );
+      expect(result.mirrorOk, isFalse);
+      expect(result.sourceOk, isFalse);
+      expect(result.pending, isFalse);
+      expect(result.error, 'source_rename_failed');
+      expect(readTextFile('${mirrorDir.path}/a.md'), 'A');
+      expect(exists('${mirrorDir.path}/b.md'), isFalse);
+      expect(readTextFile('${srcDir.path}/a.md'), 'A');
+      expect(exists('${srcDir.path}/b.md'), isFalse);
+      expect(await engine.pendingEdits(), isEmpty);
+      expect((await engine.readManifest()).stampOf('a.md'), isNotNull);
+      expect((await engine.readManifest()).stampOf('b.md'), isNull);
+    });
+
+    test('missing source file rolls the mirror rename back', () async {
+      writeTextFile('${mirrorDir.path}/orphan.md', 'mirror only');
+      final result = await engine.rename(
+        source,
+        'orphan.md',
+        'renamed.md',
+        rollbackOnSourceFailure: true,
+      );
+      expect(result.mirrorOk, isFalse);
+      expect(result.error, 'source_missing');
+      expect(readTextFile('${mirrorDir.path}/orphan.md'), 'mirror only');
+      expect(exists('${mirrorDir.path}/renamed.md'), isFalse);
+      expect(await engine.pendingEdits(), isEmpty);
+    });
+
+    test('existing source target is rejected without touching the mirror',
+        () async {
+      writeTextFile('${srcDir.path}/a.md', 'A');
+      await engine.sync(source);
+      // Created externally after the last sync, so only the source has it.
+      writeTextFile('${srcDir.path}/b.md', 'B');
+
+      final result = await engine.rename(
+        source,
+        'a.md',
+        'b.md',
+        rollbackOnSourceFailure: true,
+      );
+      expect(result.ok, isFalse);
+      expect(result.error, 'source_target_exists');
+      expect(readTextFile('${mirrorDir.path}/a.md'), 'A');
+      expect(exists('${mirrorDir.path}/b.md'), isFalse);
+      expect(readTextFile('${srcDir.path}/a.md'), 'A');
+      expect(readTextFile('${srcDir.path}/b.md'), 'B');
+    });
+
+    test('pending new file is created at the destination immediately',
+        () async {
+      final saved = await engine.saveEdit(
+        null,
+        'draft.md',
+        utf8.encode('draft body'),
+      );
+      expect(saved.pending, isTrue);
+      expect(await engine.pendingCount(), 1);
+
+      final result = await engine.rename(
+        source,
+        'draft.md',
+        'final.md',
+        rollbackOnSourceFailure: true,
+      );
+      expect(result.ok, isTrue);
+      expect(await engine.pendingCount(), 0);
+      expect(exists('${mirrorDir.path}/draft.md'), isFalse);
+      expect(readTextFile('${mirrorDir.path}/final.md'), 'draft body');
+      expect(exists('${srcDir.path}/draft.md'), isFalse);
+      expect(readTextFile('${srcDir.path}/final.md'), 'draft body');
+      final manifest = await engine.readManifest();
+      expect(manifest.stampOf('final.md'), isNotNull);
+    });
+
+    test('pending edit of existing file is written to the new source path',
+        () async {
+      writeTextFile('${srcDir.path}/a.md', 'old');
+      await engine.sync(source);
+      final saved = await engine.saveEdit(
+        null,
+        'a.md',
+        utf8.encode('edited'),
+      );
+      expect(saved.pending, isTrue);
+
+      final result = await engine.rename(
+        source,
+        'a.md',
+        'b.md',
+        rollbackOnSourceFailure: true,
+      );
+      expect(result.ok, isTrue);
+      expect(await engine.pendingCount(), 0);
+      expect(exists('${srcDir.path}/a.md'), isFalse);
+      expect(readTextFile('${srcDir.path}/b.md'), 'edited');
+      expect(readTextFile('${mirrorDir.path}/b.md'), 'edited');
+    });
+
+    test('failed destination write rolls back both source and mirror',
+        () async {
+      writeTextFile('${srcDir.path}/a.md', 'old');
+      await engine.sync(source);
+      await engine.saveEdit(null, 'a.md', utf8.encode('edited'));
+      source.failWrites = true;
+
+      final result = await engine.rename(
+        source,
+        'a.md',
+        'b.md',
+        rollbackOnSourceFailure: true,
+      );
+      expect(result.ok, isFalse);
+      expect(result.pending, isFalse);
+      expect(result.error, 'source_write_failed');
+      expect(readTextFile('${srcDir.path}/a.md'), 'old');
+      expect(exists('${srcDir.path}/b.md'), isFalse);
+      expect(readTextFile('${mirrorDir.path}/a.md'), 'edited');
+      expect(exists('${mirrorDir.path}/b.md'), isFalse);
+      final pending = await engine.pendingEdits();
+      expect(pending.single.relativePath, 'a.md');
+    });
+  });
 }

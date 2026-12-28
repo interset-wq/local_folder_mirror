@@ -3,6 +3,7 @@ part of 'mirror_engine.dart';
 Future<SyncReport> _runSync(
   MirrorEngine engine,
   FolderSource? source, {
+  bool retryPending = true,
   void Function(SyncProgress progress)? onProgress,
 }) async {
   void report(SyncProgress progress) => onProgress?.call(progress);
@@ -32,7 +33,7 @@ Future<SyncReport> _runSync(
   //    back changes the source snapshot so the scan below sees them as
   //    already up to date.
   var retry = const RetryReport();
-  if (hadPending) {
+  if (hadPending && retryPending) {
     retry = await _retryPendingLocked(
       engine,
       source,
