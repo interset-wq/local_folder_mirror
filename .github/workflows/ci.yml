@@ -36,7 +36,8 @@ jobs:
       - name: Publish dry run
         run: dart pub publish --dry-run
 
-      - name: Example analyze
+      - name: Example test and analyze
         run: |
           cd example
+          flutter test
           flutter analyze
