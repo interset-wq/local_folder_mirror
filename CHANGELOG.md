@@ -25,8 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Release metadata and documentation updated for the 0.3.0 published release
-  and hosted example dependency.
+- Release metadata and documentation updated for the 0.3.0 published release,
+  including a documented SemVer policy and a third-party notices inventory.
 
 ## 0.2.0 (2026-12-26)
 

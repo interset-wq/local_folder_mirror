@@ -210,7 +210,6 @@ await mirror.removeFolder(folder);
 | `mirrorDirectoryFor(folder)` | Directory for a folder's mirror. By default folder names are sanitized; pass `mirrorDirectoryName` to `LocalFolderMirror` to preserve an existing host layout. |
 | `pendingEdits(folder)` / `conflicts(folder)` / `pendingCount(folder)` / `allPending()` | Inspect pending state. |
 | `manifest(folder)` | Read the mirror manifest. |
-| `mirrorDirectoryFor(folder)` | Directory containing the mirrored files. |
 | `removeFolder(folder)` | Release grant, delete mirror directory, remove store entry; source untouched. |
 
 Constructor parameters:
@@ -221,10 +220,14 @@ LocalFolderMirror({
   FolderStore? folderStore,   // default: MemoryFolderStore()
   FolderAccess? access,       // default: PlatformFolderAccess()
   MirrorConfig config = const MirrorConfig(),
+  String Function(String folderName)? mirrorDirectoryName,
 })
 ```
 
-Mirrors are created at `<mirrorRoot>/<sanitized unique folder name>`.
+Mirrors are created at `<mirrorRoot>/<sanitized unique folder name>` by
+default. Hosts with an existing flat or custom mirror layout can pass
+`mirrorDirectoryName` to preserve single-segment directory names; unsafe or
+empty values fall back to sanitization.
 
 ### `MirrorEngine` (pure Dart)
 
@@ -495,6 +498,25 @@ iOS method-channel contract is also tested from Dart with a mock channel.
   no default extension allow-list (use `pathFilter`).
 - **Folder store adapter.** Only in-memory and JSON file stores are bundled;
   other backends can implement `FolderStore`.
+
+## Versioning
+
+The package follows strict [Semantic Versioning](https://semver.org/):
+
+- `0.x` releases are experimental and may change public APIs in minor
+  releases.
+- `0.y` releases (starting with `0.3.0`) are feature-complete API freeze
+  candidates; breaking changes still require a minor bump until `1.0.0`.
+- `1.0.0` freezes the public API contract after PullRead integration and an
+  external published-package consumer are verified. After `1.0.0`, breaking
+  changes require a major version bump.
+- Patch releases are limited to backwards-compatible bug and documentation
+  fixes.
+
+## Third-party notices
+
+See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the runtime
+dependency inventory and license texts.
 
 ## License
 
