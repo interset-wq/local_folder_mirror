@@ -28,15 +28,18 @@ class LocalFolderMirror {
     FolderStore? folderStore,
     FolderAccess? access,
     MirrorConfig config = const MirrorConfig(),
+    String Function(String folderName)? mirrorDirectoryName,
   })  : _mirrorRoot = _stripTrailingSeparator(mirrorRoot),
         _folderStore = folderStore ?? MemoryFolderStore(),
         _access = access ?? PlatformFolderAccess(),
-        _config = config;
+        _config = config,
+        _mirrorDirectoryName = mirrorDirectoryName;
 
   final String _mirrorRoot;
   final FolderStore _folderStore;
   final FolderAccess _access;
   final MirrorConfig _config;
+  final String Function(String folderName)? _mirrorDirectoryName;
 
   final Map<String, MirrorEngine> _engines = <String, MirrorEngine>{};
   final Map<String, SerialLock> _locks = <String, SerialLock>{};
@@ -51,6 +54,11 @@ class LocalFolderMirror {
 
   /// Directory where [folder]'s mirror lives. Mirrors are isolated by folder
   /// name, so folder names are made unique when added.
+  ///
+  /// By default folder names are sanitized for use as directory names. Hosts
+  /// with an existing on-disk mirror layout can pass
+  /// [mirrorDirectoryName] to preserve it; the returned value must be a
+  /// single path segment, otherwise the default sanitization is used.
   Directory mirrorDirectoryFor(LocalFolderGrant folder) {
     return Directory(
       '$_mirrorRoot${Platform.pathSeparator}${_dirNameFor(folder.name)}',
@@ -288,5 +296,17 @@ class LocalFolderMirror {
     return name;
   }
 
-  static String _dirNameFor(String folderName) => _sanitizeName(folderName);
+  String _dirNameFor(String folderName) {
+    final custom = _mirrorDirectoryName?.call(folderName);
+    if (custom != null &&
+        custom.isNotEmpty &&
+        custom != '.' &&
+        custom != '..' &&
+        !custom.contains('/') &&
+        !custom.contains('\\') &&
+        !custom.contains('\x00')) {
+      return custom;
+    }
+    return _sanitizeName(folderName);
+  }
 }

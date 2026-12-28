@@ -207,6 +207,7 @@ await mirror.removeFolder(folder);
 | `retryPending(folder, {force = false})` | Retry queued writes/moves; `force` overwrites conflicts. |
 | `resolveConflict(folder, path, resolution)` | Explicit `keepMirror` or `keepSource`. |
 | `rename(folder, from, to, {rollbackOnSourceFailure = false})` | Move mirror file and source, or queue a pending move; strict mode rolls the mirror back on source failure. |
+| `mirrorDirectoryFor(folder)` | Directory for a folder's mirror. By default folder names are sanitized; pass `mirrorDirectoryName` to `LocalFolderMirror` to preserve an existing host layout. |
 | `pendingEdits(folder)` / `conflicts(folder)` / `pendingCount(folder)` / `allPending()` | Inspect pending state. |
 | `manifest(folder)` | Read the mirror manifest. |
 | `mirrorDirectoryFor(folder)` | Directory containing the mirrored files. |

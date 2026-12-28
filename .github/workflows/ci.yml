@@ -19,6 +19,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          (cd example && flutter pub get)
+
       - name: Format check
         run: dart format --output=none --set-exit-if-changed .
 
@@ -34,5 +39,4 @@ jobs:
       - name: Example analyze
         run: |
           cd example
-          flutter pub get
           flutter analyze
