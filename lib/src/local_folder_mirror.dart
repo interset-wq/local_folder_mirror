@@ -90,14 +90,20 @@ class LocalFolderMirror {
   /// Incrementally syncs [folder]'s source into its mirror.
   ///
   /// When [onProgress] is provided it receives [SyncProgress] snapshots at
-  /// sensible points during the run.
+  /// sensible points during the run. Pass [retryPending] false to skip the
+  /// automatic pending write-back retry before scanning.
   Future<SyncReport> sync(
     LocalFolderGrant folder, {
+    bool retryPending = true,
     void Function(SyncProgress progress)? onProgress,
   }) {
     return _run(
       folder,
-      (source) => _engineFor(folder).sync(source, onProgress: onProgress),
+      (source) => _engineFor(folder).sync(
+        source,
+        retryPending: retryPending,
+        onProgress: onProgress,
+      ),
     );
   }
 
@@ -141,17 +147,23 @@ class LocalFolderMirror {
   }
 
   /// Renames or moves a mirrored file and attempts the source move.
+  ///
+  /// Pass [rollbackOnSourceFailure] true to write pending edits to the
+  /// destination immediately and roll the mirror rename back if the source
+  /// operation fails instead of queueing a pending move.
   Future<MoveResult> rename(
     LocalFolderGrant folder,
     String fromRelativePath,
-    String toRelativePath,
-  ) {
+    String toRelativePath, {
+    bool rollbackOnSourceFailure = false,
+  }) {
     return _run(
       folder,
       (source) => _engineFor(folder).rename(
         source,
         fromRelativePath,
         toRelativePath,
+        rollbackOnSourceFailure: rollbackOnSourceFailure,
       ),
     );
   }

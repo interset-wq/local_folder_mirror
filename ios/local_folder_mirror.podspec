@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'local_folder_mirror'
-  s.version          = '0.1.0'
+  s.version          = '0.3.0'
   s.summary          = 'Persistent folder authorization and incremental mirroring for Flutter.'
   s.description      = <<-DESC
 iOS security-scoped bookmark authorization for local_folder_mirror: pick a

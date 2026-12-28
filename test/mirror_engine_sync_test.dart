@@ -401,4 +401,34 @@ void main() {
 
     expect(events.last.phase, SyncPhase.done);
   });
+
+  test('sync can skip automatic pending retry while protecting edits',
+      () async {
+    writeTextFile('${srcDir.path}/a.md', 'alpha');
+    await engine.sync(source);
+
+    final flaky = FlakyFolderSource(srcDir.path)..failWrites = true;
+    await engine.saveEdit(flaky, 'a.md', utf8.encode('LOCAL-EDIT'));
+    expect(await engine.pendingCount(), 1);
+    flaky.failWrites = false;
+
+    // Even if the source changes, a raw sync must not retry or overwrite the
+    // pending mirror edit.
+    writeTextFile('${srcDir.path}/a.md', 'source changed');
+
+    final raw = await engine.sync(flaky, retryPending: false);
+    expect(raw.retried, 0);
+    expect(raw.retryFailed, 0);
+    expect(raw.copied, 0);
+    expect(await engine.pendingCount(), 1);
+    expect(readTextFile('${mirrorDir.path}/a.md'), 'LOCAL-EDIT');
+    expect(readTextFile('${srcDir.path}/a.md'), 'source changed');
+    expect(flaky.writeCalls, 1, reason: 'only the failed save write was tried');
+
+    final normal = await engine.sync(flaky);
+    expect(normal.retryFailed, 1);
+    expect(normal.conflicts, 1);
+    expect(await engine.pendingCount(), 1);
+    expect(readTextFile('${mirrorDir.path}/a.md'), 'LOCAL-EDIT');
+  });
 }

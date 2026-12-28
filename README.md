@@ -59,7 +59,7 @@ Or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  local_folder_mirror: ^0.2.0
+  local_folder_mirror: ^0.3.0
 ```
 
 Alternatives for development:
@@ -202,11 +202,11 @@ await mirror.removeFolder(folder);
 | --- | --- |
 | `pickAndAddFolder({syncOnAdd = true})` | Pick a folder, assign a unique name, persist grant, optionally sync. |
 | `listFolders()` | Load persisted grants from `FolderStore`. |
-| `sync(folder, {onProgress})` | Retry pending, then incremental source → mirror sync. Optional `onProgress` receives `SyncProgress` snapshots. |
+| `sync(folder, {retryPending = true, onProgress})` | Retry pending (unless disabled), then incremental source → mirror sync. Optional `onProgress` receives `SyncProgress` snapshots. |
 | `saveEdit(folder, relativePath, bytes)` | Write mirror, try source write-back, queue pending on failure. |
 | `retryPending(folder, {force = false})` | Retry queued writes/moves; `force` overwrites conflicts. |
 | `resolveConflict(folder, path, resolution)` | Explicit `keepMirror` or `keepSource`. |
-| `rename(folder, from, to)` | Move mirror file and source, or queue a pending move. |
+| `rename(folder, from, to, {rollbackOnSourceFailure = false})` | Move mirror file and source, or queue a pending move; strict mode rolls the mirror back on source failure. |
 | `pendingEdits(folder)` / `conflicts(folder)` / `pendingCount(folder)` / `allPending()` | Inspect pending state. |
 | `manifest(folder)` | Read the mirror manifest. |
 | `mirrorDirectoryFor(folder)` | Directory containing the mirrored files. |
@@ -387,6 +387,18 @@ Resolution:
   then deletes the old source path (copy-then-delete, matching SAF provider
   compatibility), checking the old path against `base` and the destination
   for collisions first.
+- Optional strict mode (`rollbackOnSourceFailure: true`) validates mirror and
+  source preconditions before touching the mirror, writes pending edits to
+  the destination immediately, and rolls the mirror rename back on any source
+  failure without queueing a pending move. This matches in-place rename UI
+  where a failed source rename should leave both sides at the old path.
+
+### Sync retry option
+
+`sync(..., retryPending: false)` skips the automatic pending write-back retry
+before the source scan. Pending mirror files are still protected from stale
+source content, migrated moves and pruning; the queue is simply left for an
+explicit `retryPending` call.
 
 ### Path and symlink safety
 
