@@ -9,6 +9,7 @@ build/
 .flutter-plugins-dependencies
 pubspec.lock
 example/pubspec.lock
+example/pubspec_overrides.yaml
 example/.dart_tool/
 example/build/
 

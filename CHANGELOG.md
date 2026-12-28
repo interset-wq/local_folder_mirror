@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Release metadata and documentation updated for the 0.3.0 published release,
   including a documented SemVer policy and a third-party notices inventory.
+- The bundled example consumes the published `^0.3.0` release with no path or
+  Git overrides, and CI runs its smoke test against pub.dev.
 
 ## 0.2.0 (2026-12-26)
 

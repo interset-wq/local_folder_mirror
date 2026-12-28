@@ -438,7 +438,11 @@ explicit `retryPending` call.
 ## Example
 
 See [`example/`](example/) for a minimal Flutter app demonstrating pick,
-sync, edit, pending retry, conflict resolution and folder removal.
+sync, edit, pending retry, conflict resolution and folder removal. Its
+`pubspec.yaml` depends only on the published `local_folder_mirror: ^0.3.0`
+release (no path/Git overrides), so the example doubles as an external
+consumer check. For local development against an unreleased checkout, use a
+temporary ignored `example/pubspec_overrides.yaml`.
 
 ## Testing
 
@@ -449,7 +453,7 @@ no device is required.
 flutter pub get
 flutter analyze
 flutter test
-(cd example && flutter pub get && flutter analyze)
+(cd example && flutter pub get && flutter test && flutter analyze)
 ```
 
 The suite covers incremental sync, size cap, hidden/filter rules, path

@@ -12,8 +12,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  local_folder_mirror:
-    path: ../
+  local_folder_mirror: ^0.3.0
   material_ui: ^1.14.0
   path_provider: ^2.1.6
 
