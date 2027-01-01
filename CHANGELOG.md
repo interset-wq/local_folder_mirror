@@ -5,6 +5,19 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 1.0.0 (2027-01-01)
+
+### Changed
+
+- Promoted the package to 1.0.0 with no breaking changes since 0.3.0. The public
+  API contract now follows Semantic Versioning, so breaking changes require a
+  major version bump.
+- Documented the verified Android SAF integration and the macOS CI iOS example
+  build without codesigning; native iOS runtime behaviour remains covered by
+  the Dart channel contract tests and must still be smoke-tested on Apple
+  hardware.
+- README installation and versioning sections updated for the 1.0.0 release.
+
 ## 0.3.0 (2026-12-28)
 
 ### Added

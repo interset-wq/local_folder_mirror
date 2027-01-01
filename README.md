@@ -1,5 +1,9 @@
 # local_folder_mirror
 
+> Status: **1.0.0 stable**. The public API contract follows Semantic
+> Versioning. The Android SAF integration is device-verified, the iOS plugin is
+> built in macOS CI and its Dart channel contract is unit-tested.
+
 Platform folder authorization and a crash-safe incremental mirror engine for
 Flutter apps that read and edit user-selected folders on Android, iOS and
 desktop.
@@ -59,7 +63,7 @@ Or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  local_folder_mirror: ^0.3.0
+  local_folder_mirror: ^1.0.0
 ```
 
 Alternatives for development:
@@ -194,8 +198,11 @@ await mirror.removeFolder(folder);
 > force-stop/relaunch, initial and incremental sync (copy and prune), edit
 > write-back to the SAF source, conflict detection with **Keep mirror**, and
 > source-unavailable pending queue with **Retry pending** after restoring the
-> source all passed. A native iOS build on a device/simulator is still
-> pending; see [Known limitations](#known-limitations).
+> source all passed. The example iOS app and Swift plugin are compiled without
+> codesigning in the macOS GitHub Actions CI `ios` job, while the native iOS
+> runtime flow on a device/simulator (picker UI, persisted bookmark across
+> relaunch, write-back and revoke/move) is still pending; see
+> [Known limitations](#known-limitations).
 
 ## API overview
 
@@ -469,11 +476,12 @@ iOS method-channel contract is also tested from Dart with a mock channel.
 
 ## Known limitations
 
-- **iOS native verification is still pending.** The Dart side, Android SAF
-  integration (physical Android 12 arm64 device smoke), example, and iOS
-  channel contract are tested; the Swift plugin still needs a macOS/iOS build
-  and on-device smoke test (picker, persisted bookmark across launch,
-  write-back, revoke/move behavior) before release use.
+- **iOS native runtime verification is still pending.** The Dart side, Android
+  SAF integration (physical Android 12 arm64 device smoke), example, and iOS
+  channel contract are tested, and the Swift plugin compiles in the macOS CI
+  release build of the example app; an on-device/simulator smoke test (picker,
+  persisted bookmark across launch, write-back, revoke/move behavior) still
+  needs Apple hardware.
 - **Change detection trade-off.** The default
   `ChangeDetectionMode.metadata` does not read unchanged files, so same-size
   edits within the same millisecond (or timestamp granularity of the source
@@ -510,15 +518,12 @@ iOS method-channel contract is also tested from Dart with a mock channel.
 
 The package follows strict [Semantic Versioning](https://semver.org/):
 
-- `0.x` releases are experimental and may change public APIs in minor
-  releases.
-- `0.y` releases (starting with `0.3.0`) are feature-complete API freeze
-  candidates; breaking changes still require a minor bump until `1.0.0`.
-- `1.0.0` freezes the public API contract after PullRead integration and an
-  external published-package consumer are verified. After `1.0.0`, breaking
-  changes require a major version bump.
-- Patch releases are limited to backwards-compatible bug and documentation
-  fixes.
+- Starting with `1.0.0`, the public API contract is stable; breaking changes
+  require a major version bump.
+- Minor releases add backwards-compatible APIs; patch releases are limited to
+  backwards-compatible bug and documentation fixes.
+- Earlier `0.x` releases were experimental/API-freeze candidates; no breaking
+  changes were introduced when promoting `0.3.0` to `1.0.0`.
 
 ## Third-party notices
 
