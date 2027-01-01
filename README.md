@@ -188,11 +188,14 @@ await mirror.removeFolder(folder);
 
 > **Native verification status:** the Dart core and facade are covered by the
 > test suite, and the iOS channel contract is unit-tested on the Dart side.
-> The Swift plugin and Android `saf` integration were authored against the
-> platform APIs, but **native Android and iOS builds/devices were not
-> available when this package was prepared** (Linux host; no Gradle/Xcode
-> builds run). Treat device verification as a required follow-up; see
-> [Known limitations](#known-limitations).
+> The Android SAF integration was verified on 2027-01-01 on a physical
+> Android 12 (API 31, arm64) device with the example release APK built against
+> this checkout: folder picking, persisted access permission across
+> force-stop/relaunch, initial and incremental sync (copy and prune), edit
+> write-back to the SAF source, conflict detection with **Keep mirror**, and
+> source-unavailable pending queue with **Retry pending** after restoring the
+> source all passed. A native iOS build on a device/simulator is still
+> pending; see [Known limitations](#known-limitations).
 
 ## API overview
 
@@ -466,10 +469,10 @@ iOS method-channel contract is also tested from Dart with a mock channel.
 
 ## Known limitations
 
-- **Native code is not device-built in this repository's preparation
-  environment.** The Dart side, example, and iOS channel contract are tested;
-  the Swift plugin and Android SAF integration still need an Android/iOS build
-  and on-device smoke test (picker, persisted permission across launch,
+- **iOS native verification is still pending.** The Dart side, Android SAF
+  integration (physical Android 12 arm64 device smoke), example, and iOS
+  channel contract are tested; the Swift plugin still needs a macOS/iOS build
+  and on-device smoke test (picker, persisted bookmark across launch,
   write-back, revoke/move behavior) before release use.
 - **Change detection trade-off.** The default
   `ChangeDetectionMode.metadata` does not read unchanged files, so same-size
