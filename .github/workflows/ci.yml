@@ -41,3 +41,24 @@ jobs:
           cd example
           flutter test
           flutter analyze
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build example for iOS without codesigning
+        run: |
+          cd example
+          cat > pubspec_overrides.yaml <<'EOF'
+          dependency_overrides:
+            local_folder_mirror:
+              path: ..
+          EOF
+          flutter pub get
+          flutter create --platforms=ios .
+          flutter build ios --release --no-codesign
