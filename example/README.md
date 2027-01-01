@@ -15,7 +15,7 @@ Minimal Flutter app showing the full flow:
 
 ## Run
 
-The example depends on the published package (`local_folder_mirror: ^0.3.0`)
+The example depends on the published package (`local_folder_mirror: ^1.0.0`)
 with no path or Git overrides, and uses the standalone `material_ui` package,
 so it needs Flutter 3.47+. The library itself supports Flutter 3.22+.
 
